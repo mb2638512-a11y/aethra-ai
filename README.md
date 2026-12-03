@@ -37,3 +37,20 @@ Model weights are separate downloads and are not embedded in the APK. The three 
 ## License
 
 No project license has been selected yet. Model licenses are separate from the AETHRA source license.
+
+
+## Supervised Coding Agent
+
+AETHRA includes an initial local coding-agent harness, accessible from the code icon in the chat top bar.
+
+- Uses the installed Gemma 4 E2B LiteRT-LM session; no separate cloud API key is required.
+- The user selects a project folder through Android's Storage Access Framework.
+- Reads a bounded snapshot of supported text/source files and excludes common secret files and generated folders.
+- Produces a structured, multi-file proposal for review.
+- Applies changes only after explicit user approval.
+- Creates backups of existing files in the selected project's `.aethra_backups/` folder.
+- Rejects absolute paths, path traversal, unsupported file types, duplicate paths, and oversized proposals.
+
+### Current limitations
+
+This is a supervised first version, not a full autonomous IDE agent. It does not run a terminal, Gradle, tests, Git commands, or deployments; it does not connect to GitHub or remote coding services. The local model must be downloaded, checksum-valid, and supported by the device. Generated patches must be reviewed and then verified with the project's normal build/test workflow.
