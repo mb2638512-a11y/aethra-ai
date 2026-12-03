@@ -126,6 +126,7 @@ fun CodingAgentDialog(
                             Text("PROPOSED PLAN", style = MaterialTheme.typography.labelLarge)
                             Text(proposal.summary, style = MaterialTheme.typography.bodyMedium)
                             proposal.changes.forEach { change ->
+                                var expanded by remember(change.path) { mutableStateOf(false) }
                                 Text(
                                     (if (change.existedBefore) "UPDATE  " else "CREATE  ") + change.path,
                                     style = MaterialTheme.typography.bodySmall,
@@ -135,6 +136,16 @@ fun CodingAgentDialog(
                                     "${change.content.lineSequence().count()} lines • ${change.content.length} characters",
                                     style = MaterialTheme.typography.labelSmall
                                 )
+                                Text(
+                                    if (expanded) change.content else change.content.take(2400) +
+                                        if (change.content.length > 2400) "\n… preview shortened" else "",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (change.content.length > 2400) {
+                                    TextButton(onClick = { expanded = !expanded }) {
+                                        Text(if (expanded) "Collapse file preview" else "Show full file preview")
+                                    }
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(checked = approved, onCheckedChange = { approved = it })
