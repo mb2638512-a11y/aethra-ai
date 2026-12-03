@@ -1,6 +1,8 @@
 package ai.aethra.mobile
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -11,6 +13,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -130,6 +135,25 @@ private fun AethraChatScreen() {
     var infoDialog by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showModelLibrary by remember { mutableStateOf(false) }
+    var showCodingAgent by remember { mutableStateOf(false) }
+    var workspaceUri by remember {
+        mutableStateOf(context.getSharedPreferences("aethra_coding_agent", Context.MODE_PRIVATE)
+            .getString("workspace_uri", null)?.let(Uri::parse))
+    }
+    val workspacePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                workspaceUri = uri
+                context.getSharedPreferences("aethra_coding_agent", Context.MODE_PRIVATE)
+                    .edit().putString("workspace_uri", uri.toString()).apply()
+            }.onFailure { error ->
+                messages.add(ChatMessage("Could not access project folder: ${error.message}", false))
+            }
+        }
+    }
     var generating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val sessionState = remember { mutableStateOf<LiteRtModelSession?>(null) }
@@ -178,6 +202,9 @@ private fun AethraChatScreen() {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showCodingAgent = true }) {
+                        Icon(Icons.Default.Code, contentDescription = "Coding agent", tint = Violet)
+                    }
                     Box {
                         TextButton(onClick = { modelMenu = true }) {
                             Text(selectedModel, color = Violet, fontSize = 11.sp)
@@ -415,6 +442,34 @@ private fun AethraChatScreen() {
     if (showSettings) {
         ModelSettingsDialog(onDismiss = { showSettings = false })
     }
+
+    if (showCodingAgent) {
+        CodingAgentDialog(
+            workspaceUri = workspaceUri,
+            onPickWorkspace = { workspacePicker.launch(workspaceUri) },
+            sessionProvider = {
+                val modelFile = File(context.getExternalFilesDir(null), "models/gemma-4-E2B-it.litertlm")
+                check(modelFile.isFile) { "Download Gemma 4 E2B from Model Library before using Coding Agent." }
+                ModelExecutionPolicy.assertCanLoad(context, 8, 0.25)
+                var active = sessionState.value
+                if (active == null) {
+                    val expectedHash = ModelAssets.byModel["gemma-4-e2b"]?.firstOrNull()?.expectedSha256
+                    if (expectedHash != null) {
+                        val actualHash = withContext(Dispatchers.IO) { ModelDownloadManager(context).sha256(modelFile) }
+                        check(actualHash.equals(expectedHash, ignoreCase = true)) {
+                            "Gemma model checksum mismatch. Delete it and download it again."
+                        }
+                    }
+                    active = LiteRtModelSession(modelFile.absolutePath)
+                    active.open()
+                    sessionState.value = active
+                }
+                active
+            },
+            onDismiss = { showCodingAgent = false }
+        )
+    }
+
 
     if (infoDialog) {
         AlertDialog(
