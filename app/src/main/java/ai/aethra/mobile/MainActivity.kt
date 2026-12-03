@@ -149,9 +149,7 @@ private fun AethraChatScreen() {
                 workspaceUri = uri
                 context.getSharedPreferences("aethra_coding_agent", Context.MODE_PRIVATE)
                     .edit().putString("workspace_uri", uri.toString()).apply()
-            }.onFailure { error ->
-                messages.add(ChatMessage("Could not access project folder: ${error.message}", false))
-            }
+            }.onFailure { infoDialog = true }
         }
     }
     var generating by remember { mutableStateOf(false) }
