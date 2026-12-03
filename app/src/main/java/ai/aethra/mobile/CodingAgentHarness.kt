@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.io.File
 import java.nio.charset.StandardCharsets
 
 data class CodingFileChange(
@@ -165,11 +164,12 @@ $contextText
         try {
             patch.changes.forEach { change ->
                 validateRelativePath(change.path)
-                val target = findOrCreateFile(root, change.path)
-                require(!target.isDirectory) { "Target is a directory: ${change.path}" }
-                val oldContent = if (target.exists()) {
-                    readText(context, target)
-                } else null
+                val existingTarget = findExistingFile(root, change.path)
+                require(existingTarget == null || !existingTarget.isDirectory) {
+                    "Target is a directory: ${change.path}"
+                }
+                val oldContent = existingTarget?.let { readText(context, it) }
+                val target = existingTarget ?: findOrCreateFile(root, change.path)
 
                 if (oldContent != null) {
                     val backupName = change.path.replace("/", "__") +
@@ -231,6 +231,17 @@ $contextText
         val normalized = path.lowercase()
         return blockedNames.any { normalized.contains(it) } ||
             normalized.split('/').any { it in setOf(".git", ".aethra_backups") }
+    }
+
+
+    private fun findExistingFile(root: DocumentFile, relativePath: String): DocumentFile? {
+        val segments = relativePath.split("/")
+        var directory = root
+        segments.dropLast(1).forEach { segment ->
+            directory = directory.findFile(segment) ?: return null
+            if (!directory.isDirectory) return null
+        }
+        return directory.findFile(segments.last())
     }
 
     private fun findOrCreateFile(root: DocumentFile, relativePath: String): DocumentFile {
